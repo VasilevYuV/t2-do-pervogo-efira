@@ -1,0 +1,7 @@
+*.rbxl.lock
+*.rbxlx.lock
+__pycache__/
+*.pyc
+sourcemap.json
+/build/*
+!/build/T2-PervayaSmena.rbxl
