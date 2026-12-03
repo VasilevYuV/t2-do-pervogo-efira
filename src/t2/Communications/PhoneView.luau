@@ -141,7 +141,7 @@ function PhoneView.mount(parent, contact)
 			row.hit.LayoutOrder = i
 			row.mark.Visible = not entry.read
 		end
-		count.Text = if state.unread > 0 then "Новые · " .. state.unread else ""
+		count.Text = if state.unread > 0 then "Новые (" .. state.unread .. ")" else ""
 	end
 
 	local lift = Instance.new("NumberValue")

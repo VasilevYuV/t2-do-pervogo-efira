@@ -5,6 +5,9 @@
     "ReplicatedStorage": {
       "Communications": {
         "$path": "src/t2/Communications"
+      },
+      "ShuttleRide": {
+        "$className": "RemoteEvent"
       }
     },
     "StarterGui": {
@@ -16,15 +19,62 @@
       "StarterPlayerScripts": {
         "Communicator": {
           "$path": "src/t2/Communicator.client.luau"
+        },
+        "ShuttleRide": {
+          "$path": "src/t2/ShuttleRide.client.luau"
         }
       }
     },
     "Workspace": {
-      "Floor": {
-        "$path": "assets/t2/DemoFloor.rbxm"
+      "$attributes": {
+        "Rojo_Target_CurrentCamera": "T2OfficeStreetView"
       },
-      "Spawn": {
-        "$path": "assets/t2/DemoSpawn.rbxm"
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 64,
+        "StreamingTargetRadius": 384
+      },
+      "Camera": {
+        "$className": "Camera",
+        "$id": "T2OfficeStreetView",
+        "$properties": {
+          "CameraType": "Custom",
+          "FieldOfView": 67,
+          "CFrame": [
+            -47,
+            12,
+            124,
+            0.9006583,
+            -0.0477706,
+            -0.4318943,
+            0,
+            0.9939387,
+            -0.1099367,
+            0.4345281,
+            0.0990154,
+            0.8951991
+          ],
+          "Focus": [
+            8,
+            26,
+            10,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "Campus": {
+        "$path": "assets/t2/CampusManual.rbxm",
+        "CampusTransit": {
+          "$path": "src/t2/CampusTransit.server.luau"
+        }
       }
     },
     "Lighting": {
