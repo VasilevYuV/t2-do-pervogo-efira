@@ -6,8 +6,25 @@
       "Communications": {
         "$path": "src/t2/Communications"
       },
+      "FirstShift": {
+        "$path": "src/t2/FirstShift"
+      },
+      "ShiftEvent": {
+        "$className": "RemoteEvent"
+      },
       "ShuttleRide": {
         "$className": "RemoteEvent"
+      },
+      "OfficeLift": {
+        "$className": "RemoteEvent"
+      },
+      "OfficeAccess": {
+        "$className": "RemoteEvent"
+      }
+    },
+    "ServerScriptService": {
+      "FirstShift": {
+        "$path": "src/t2/ShiftServer"
       }
     },
     "StarterGui": {
@@ -20,8 +37,17 @@
         "Communicator": {
           "$path": "src/t2/Communicator.client.luau"
         },
+        "ShiftJournal": {
+          "$path": "src/t2/ShiftJournal.client.luau"
+        },
         "ShuttleRide": {
           "$path": "src/t2/ShuttleRide.client.luau"
+        },
+        "OfficeFloorPicker": {
+          "$path": "src/t2/OfficeLift.client.luau"
+        },
+        "OfficeStaff": {
+          "$path": "src/t2/OfficeStaff.client.luau"
         }
       }
     },
@@ -74,6 +100,12 @@
         "$path": "assets/t2/CampusManual.rbxm",
         "CampusTransit": {
           "$path": "src/t2/CampusTransit.server.luau"
+        },
+        "OfficeLift": {
+          "$path": "src/t2/OfficeLift.server.luau"
+        },
+        "OfficeAccess": {
+          "$path": "src/t2/OfficeAccess.server.luau"
         }
       }
     },

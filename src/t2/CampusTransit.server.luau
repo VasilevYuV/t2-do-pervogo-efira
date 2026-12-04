@@ -5,7 +5,6 @@ local campus = script.Parent
 local route = campus:WaitForChild("Route")
 local officeLevel = campus:WaitForChild("OfficeLevel")
 local festivalLevel = campus:WaitForChild("FestivalLevel")
-local office = officeLevel:WaitForChild("Office")
 local travel = ReplicatedStorage:WaitForChild("ShuttleRide")
 local busy = {}
 local rideNumber = 0
@@ -32,28 +31,34 @@ local function connect(button, destination, originLevel, destinationName)
 		if (root.Position - button.Position).Magnitude > prompt.MaxActivationDistance + 1 then
 			return
 		end
+		if originLevel == officeLevel and not player:GetAttribute("ShiftHasKit") then
+			ReplicatedStorage.ShiftEvent:FireClient(
+				player,
+				"notice",
+				"Автобус команды",
+				"Сначала разбери заявку на пятом этаже и возьми тестовый телефон в лаборатории."
+			)
+			return
+		end
 		rideNumber += 1
 		local ticket = rideNumber
 		busy[player] = ticket
-		if originLevel then
-			root.Anchored = true
-			travel:FireClient(player, "depart", ticket, originLevel.Name, destinationName, travelTime)
-			local started = os.clock()
-			if workspace.StreamingEnabled then
-				pcall(player.RequestStreamAroundAsync, player, destination.Position, 3)
-			end
-			task.wait(math.max(0, travelTime - (os.clock() - started)))
+		root.Anchored = true
+		travel:FireClient(player, "depart", ticket, originLevel.Name, destinationName, travelTime)
+		local started = os.clock()
+		if workspace.StreamingEnabled then
+			pcall(player.RequestStreamAroundAsync, player, destination.Position, 3)
 		end
+		task.wait(math.max(0, travelTime - (os.clock() - started)))
 		if player.Character == character and root.Parent == character and humanoid.Health > 0 then
 			arrive(character, humanoid, root, destination)
+			player:SetAttribute("ShiftAtFestival", originLevel == officeLevel)
 		end
-		if originLevel then
-			if root.Parent then
-				root.Anchored = false
-			end
-			if player.Parent == Players then
-				travel:FireClient(player, "arrive", ticket)
-			end
+		if root.Parent then
+			root.Anchored = false
+		end
+		if player.Parent == Players then
+			travel:FireClient(player, "arrive", ticket)
 		end
 		task.delay(0.65, function()
 			if busy[player] == ticket then
@@ -63,8 +68,6 @@ local function connect(button, destination, originLevel, destinationName)
 	end)
 end
 
-connect(office.Lobby.Lift.Button, route.LiftUpper)
-connect(office.EngineeringFloor.Lift.Button, route.LiftLobby)
 connect(officeLevel.ShuttleStop.Shuttle.Door, route.FestivalArrival, officeLevel, "Медиафест")
 connect(festivalLevel.ShuttleStop.Shuttle.Door, route.OfficeArrival, festivalLevel, "Инженерный центр")
 

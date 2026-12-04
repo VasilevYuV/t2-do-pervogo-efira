@@ -41,7 +41,7 @@ local function markRead(entry)
 	end
 end
 
-function Comms.notify(message)
+function Comms.notify(message, quiet)
 	assert(type(message.id) == "string" and message.id ~= "", "A notification needs a stable id")
 	assert(type(message.title) == "string" and type(message.body) == "string", "Missing notification text")
 	if byId[message.id] then
@@ -51,7 +51,9 @@ function Comms.notify(message)
 	entry.read = false
 	byId[entry.id] = entry
 	table.insert(state.inbox, 1, entry)
-	table.insert(pending, entry)
+	if not quiet then
+		table.insert(pending, entry)
+	end
 	state.unread += 1
 	refresh()
 end
@@ -65,6 +67,17 @@ end
 
 function Comms.showPhone()
 	state.screen = "phone"
+	state.message = nil
+	refresh()
+end
+
+function Comms.setContact(contact)
+	state.contact = contact
+	refresh()
+end
+
+function Comms.showActivity()
+	state.screen = "activity"
 	state.message = nil
 	refresh()
 end

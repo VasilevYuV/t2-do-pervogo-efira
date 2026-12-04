@@ -54,7 +54,8 @@ function PhoneView.mount(parent, contact)
 	home.Position = UDim2.fromOffset(9, 63)
 	home.Size = UDim2.new(1, -18, 1, -71)
 	local function callContact()
-		Comms.startDialogue(Comms.getState().dialogue or contact)
+		local state = Comms.getState()
+		Comms.startDialogue(state.dialogue or state.contact or contact)
 	end
 	local call = Ink.button(home, "Call", "", 16, Ink.dark, Ink.paper, callContact)
 	call.Size = UDim2.new(1, 0, 0, 76)
@@ -187,7 +188,7 @@ function PhoneView.mount(parent, contact)
 		detail.Visible = not home.Visible
 		if home.Visible then
 			title.Text = "Телефон"
-			local person = state.dialogue or contact
+			local person = state.dialogue or state.contact or contact
 			contactName.Text = person.speaker
 			action.Text = if state.dialogue then "Продолжить разговор" else "Позвонить"
 			if person ~= shownContact then
