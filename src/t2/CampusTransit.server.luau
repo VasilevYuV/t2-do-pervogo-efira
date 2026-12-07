@@ -31,12 +31,14 @@ local function connect(button, destination, originLevel, destinationName)
 		if (root.Position - button.Position).Magnitude > prompt.MaxActivationDistance + 1 then
 			return
 		end
-		if originLevel == officeLevel and not player:GetAttribute("ShiftHasKit") then
+		if originLevel == officeLevel and not player:GetAttribute("ShiftYuraInvited") then
 			ReplicatedStorage.ShiftEvent:FireClient(
 				player,
 				"notice",
 				"Автобус команды",
-				"Сначала разбери заявку на пятом этаже и возьми тестовый телефон в лаборатории."
+				if player:GetAttribute("ShiftHasKit")
+					then "Юра тоже едет на фестиваль. Позови его за рабочим столом в диспетчерской."
+					else "Открой заявку за своим рабочим столом, возьми комплект у макета сцены и позови Юру."
 			)
 			return
 		end

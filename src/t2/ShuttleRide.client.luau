@@ -103,7 +103,11 @@ local function begin(id, source, label, duration)
 		ride.door = door.Position
 		ride.clone = bus:Clone()
 		for _, object in ride.clone:GetDescendants() do
-			if object:IsA("ProximityPrompt") then
+			-- The moving bus is scenery; only the parked door is a quest destination.
+			if object:HasTag("ShiftWaypoint") then
+				object:RemoveTag("ShiftWaypoint")
+			end
+			if object:IsA("ProximityPrompt") or object:IsA("BillboardGui") then
 				object:Destroy()
 			elseif object:IsA("BasePart") then
 				object.CanCollide = false
@@ -116,7 +120,7 @@ local function begin(id, source, label, duration)
 			if object:IsA("BasePart") then
 				ride.hidden[object] = object.LocalTransparencyModifier
 				object.LocalTransparencyModifier = 1
-			elseif object:IsA("SurfaceGui") then
+			elseif object:IsA("SurfaceGui") or object:IsA("BillboardGui") or object:IsA("ProximityPrompt") then
 				ride.hidden[object] = object.Enabled
 				object.Enabled = false
 			end
