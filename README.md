@@ -5,3 +5,5 @@
 Откройте [игровую карту](build/T2-PervayaSmena.rbxl) в Roblox Studio и нажмите **Play**. Собрать её из исходников можно командой `rojo build default.project.json -o build/T2-PervayaSmena.rbxl`.
 
 [Первоначальный маршрут игрока](docs/first-shift-plan.md)
+
+[Авторская карта](T2-Office-Manual.rbxl) хранит ручную планировку офиса и фестивальной площадки. После редактирования запустите `lune run tools/campus/import_manual.luau` и соберите игровой файл через Rojo.
