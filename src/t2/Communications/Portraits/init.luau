@@ -3,10 +3,12 @@ local EncodingService = game:GetService("EncodingService")
 
 -- Set AtlasAssetId on this module when using a Creator Hub image in a published place.
 local cells = {
-	calm = Vector2.new(75, 0),
-	surprised = Vector2.new(587, 0),
-	thinking = Vector2.new(75, 512),
-	happy = Vector2.new(587, 512),
+	calm = Vector2.new(2, 17),
+	surprised = Vector2.new(343, 17),
+	yuraNeutral = Vector2.new(684, 17),
+	thinking = Vector2.new(2, 529),
+	happy = Vector2.new(343, 529),
+	yuraSigh = Vector2.new(684, 529),
 }
 local texture
 local packedImage
@@ -62,8 +64,8 @@ function Portraits.show(label, mood, headshot)
 		label.ImageContent = image
 	end
 	local origin = cells[mood] or cells.calm
-	label.ImageRectOffset = origin + (if headshot then Vector2.new(0, 67) else Vector2.zero)
-	label.ImageRectSize = if headshot then Vector2.new(362, 362) else Vector2.new(362, 512)
+	label.ImageRectOffset = origin + (if headshot then Vector2.new(0, 63) else Vector2.zero)
+	label.ImageRectSize = if headshot then Vector2.new(338, 338) else Vector2.new(338, 478)
 end
 
 return Portraits
