@@ -17,8 +17,9 @@ local function startCar(shaft)
 	local open = false
 	local processing = false
 	local holdUntil = 0
+	local departRequested = false
 	local requestTimes = {}
-	local dwellTime = 7
+	local dwellTime = 4
 	car.PrimaryPart = deck
 
 	local function floorY(floor)
@@ -88,7 +89,7 @@ local function startCar(shaft)
 			animate(0.65, setDoors)
 			open = true
 		end
-		holdUntil = math.max(holdUntil, os.clock() + dwellTime)
+		holdUntil = os.clock() + (if departRequested then 0.15 else dwellTime)
 		shaft:SetAttribute("State", "Open")
 		car.Console.Ride.Enabled = true
 	end
@@ -111,11 +112,13 @@ local function startCar(shaft)
 	end
 
 	local function moveTo(target)
+		departRequested = false
 		local riders = {}
 		for _, player in Players:GetPlayers() do
 			local root = passenger(player)
 			if root and not root.Anchored then
 				riders[root] = deck.CFrame:ToObjectSpace(root.CFrame)
+				root:SetAttribute("RidingLift", shaft.Name)
 				root.Anchored = true
 			end
 		end
@@ -145,6 +148,7 @@ local function startCar(shaft)
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.AssemblyAngularVelocity = Vector3.zero
 				root.Anchored = false
+				root:SetAttribute("RidingLift", nil)
 			end
 		end
 		current = target
@@ -177,9 +181,20 @@ local function startCar(shaft)
 					end
 					doorsOpen()
 					shaft:SetAttribute("Destination", nil)
-				elseif os.clock() >= holdUntil then
-					doorsClose()
 				else
+					-- A passenger can take their time choosing a floor or leaving on arrival.
+					if os.clock() >= holdUntil then
+						local boarded = false
+						for _, player in Players:GetPlayers() do
+							if passenger(player) then
+								boarded = true
+								break
+							end
+						end
+						if not boarded then
+							doorsClose()
+						end
+					end
 					task.wait(0.12)
 				end
 			end
@@ -191,14 +206,27 @@ local function startCar(shaft)
 		if typeof(floor) ~= "number" or floor % 1 ~= 0 or floor < 1 or floor > #floors then
 			return
 		end
-		if not passenger(player) or shaft:GetAttribute("State") == "Moving" then
+		local root = passenger(player)
+		if not root or shaft:GetAttribute("State") == "Moving" then
+			remote:FireClient(player, "dismiss", shaft.Name)
 			return
 		end
 		local now = os.clock()
 		if now - (requestTimes[player] or -1) < 0.35 then
+			remote:FireClient(player, "choose", shaft.Name, current)
 			return
 		end
 		requestTimes[player] = now
+		-- Clear the threshold if the player stepped forward while the picker was open.
+		local offset = deck.CFrame:ToObjectSpace(root.CFrame)
+		if floor ~= current and offset.Z > 4.7 then
+			root.CFrame = deck.CFrame * (offset + Vector3.new(0, 0, 4.5 - offset.Z))
+		end
+		if floor ~= current then
+			departRequested = true
+			holdUntil = now + 0.15
+		end
+		remote:FireClient(player, "accepted", shaft.Name, floor)
 		request(floor)
 	end
 
@@ -222,7 +250,7 @@ local function startCar(shaft)
 	end
 	local function showPicker(player)
 		if passenger(player) and shaft:GetAttribute("State") ~= "Moving" then
-			remote:FireClient(player, shaft.Name, current)
+			remote:FireClient(player, "choose", shaft.Name, current)
 		end
 	end
 	car.Console.Ride.Triggered:Connect(showPicker)
