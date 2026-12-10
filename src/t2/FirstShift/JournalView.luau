@@ -142,9 +142,13 @@ function View.mount(parent, callbacks)
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.new()
-	scroll.Position = UDim2.fromOffset(15, 50)
-	scroll.Size = UDim2.new(1, -25, 1, -111)
+	scroll.Position = UDim2.fromOffset(0, 50)
+	scroll.Size = UDim2.new(1, -10, 1, -111)
 	scroll.Parent = sheet
+	-- Keep the tilted advice badge inside the scrollable area at the left of each answer.
+	local pagePadding = Instance.new("UIPadding")
+	pagePadding.PaddingLeft = UDim.new(0, 15)
+	pagePadding.Parent = scroll
 	local pageLayout = stack(scroll, 8)
 	local primary = Ink.button(sheet, "Confirm", "", 16, Ink.rose, Ink.paper, callbacks.confirm)
 	primary.AnchorPoint = Vector2.new(1, 1)
@@ -164,8 +168,8 @@ function View.mount(parent, callbacks)
 	local function reflow()
 		reflowRevision += 1
 		local revision, cells = reflowRevision, textCells
-		local width = math.floor(scroll.AbsoluteSize.X)
-		measuredWidth = width
+		measuredWidth = math.floor(scroll.AbsoluteSize.X)
+		local width = measuredWidth - pagePadding.PaddingLeft.Offset
 		if width < 50 or #cells == 0 then
 			return
 		end

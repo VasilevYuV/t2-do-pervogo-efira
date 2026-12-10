@@ -112,18 +112,27 @@ end
 function Ink.shiftStats(parent, stats)
 	local row = Ink.frame(parent, "ShiftStats", nil)
 	row.Size = UDim2.new(1, -9, 0, 34)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 12)
+	layout.Parent = row
+
 	local seconds = stats.seconds
 	local timeText = if seconds >= 3600
 		then string.format("%d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60)
 		else string.format("%02d:%02d", seconds // 60, seconds % 60)
-	local function metric(name, value, x)
+	local function metric(name, value, order)
 		local cell = Ink.frame(row, name, nil)
-		cell.Position = UDim2.fromScale(x, 0)
-		cell.Size = UDim2.fromScale(0.5, 1)
+		cell.LayoutOrder = order
+		cell.Size = UDim2.fromScale(0, 1)
+		cell.AutomaticSize = Enum.AutomaticSize.X
 		local number = Ink.label(cell, "Value", value, Ink.bold, 19, Ink.dark)
-		number.Position = UDim2.fromOffset(31, 0)
-		number.Size = UDim2.new(1, -31, 1, 0)
+		number.Position = UDim2.fromOffset(29, 0)
+		number.Size = UDim2.fromScale(0, 1)
 		number.TextWrapped = false
+		number.AutomaticSize = Enum.AutomaticSize.X
 		return cell
 	end
 	local function stroke(cell, name, x, y, length, angle)
@@ -134,13 +143,13 @@ function Ink.shiftStats(parent, stats)
 		line.Rotation = angle
 		Ink.round(line, 2)
 	end
-	local timeCell = metric("ElapsedTime", timeText, 0)
+	local timeCell = metric("ElapsedTime", timeText, 1)
 	stroke(timeCell, "Rim", 14, 7, 18, 0)
 	stroke(timeCell, "Base", 14, 27, 18, 0)
 	stroke(timeCell, "LeftGlass", 14, 17, 24, 53)
 	stroke(timeCell, "RightGlass", 14, 17, 24, -53)
 	stroke(timeCell, "Sand", 14, 24, 8, 0)
-	local errorCell = metric("Errors", tostring(stats.errors), 0.5)
+	local errorCell = metric("Errors", tostring(stats.errors), 2)
 	stroke(errorCell, "Slash", 14, 17, 20, -45)
 	stroke(errorCell, "Backslash", 14, 17, 20, 45)
 	return row

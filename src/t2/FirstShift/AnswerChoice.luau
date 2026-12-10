@@ -10,9 +10,13 @@ function Choice.new(parent, key, text, callback)
 	answer.Position = UDim2.fromOffset(Choice.padding / 2, 5)
 	answer.Size = UDim2.new(1, -Choice.padding, 1, -10)
 	answer.TextXAlignment = Enum.TextXAlignment.Center
-	local advice = Ink.label(button, "Advice", "Совет Юры", Ink.bold, 11, Color3.new(0, 0, 0))
+	local advice = Ink.label(button, "Advice", "Совет Юры", Ink.bold, 11, Color3.new(1, 1, 1))
+	advice.BackgroundColor3 = Color3.fromRGB(84, 84, 84)
+	advice.BackgroundTransparency = 0
+	advice.BorderSizePixel = 0
+	Ink.round(advice, 6)
 	advice.AnchorPoint = Vector2.new(0, 0.5)
-	advice.Position = UDim2.fromOffset(-2, 1)
+	advice.Position = UDim2.fromOffset(-12, 1)
 	advice.Size = UDim2.fromOffset(72, 16)
 	advice.Rotation = -15
 	advice.ZIndex = button.ZIndex + 2
