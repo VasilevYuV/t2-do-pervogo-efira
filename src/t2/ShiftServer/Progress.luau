@@ -12,28 +12,31 @@ local answers = {
 local feedback = {
 	ticket = {
 		entry = "У входа в момент жалобы занято всего 35%. Посмотри, где за эти десять минут собралась очередь.",
-		office = "Ведущая снимает на фестивале. Найди на его карте сектор с изменением в 12:10.",
+		office = "Ведущая снимает на фестивале. Посмотри, в какой его части сеть резко оказалась занята в 12:10.",
 	},
 	hypothesis = {
 		signal = "И у арки, и у сцены четыре деления. Посмотри, чем отличаются занятость и скорость отправки.",
 		clip = "У входа тот же клип отправился со скоростью 16 Мбит/с. Что изменилось у сцены?",
 	},
-	evidence = "Сверь обе записи. Телефон и файл были одинаковыми. Какие две строки подтверждают нехватку ёмкости?",
+	evidence = "Сверь обе записи. Телефон и файл были одинаковыми. Что показывают полоски связи и сколько людей делят сеть у сцены?",
 	model = {
 		entry = "Модель добавила запас у входа. У сцены занято 94%, отправка всё ещё 2 Мбит/с. Измени направление резерва.",
 	},
 	close = {
-		bars = "Сигнал у сцены по-прежнему 4 из 5. Посмотри, что показала повторная отправка.",
+		bars = "У сцены горят те же полоски связи. Сравни скорость первой и повторной отправки.",
 		model = "Стенд дал прогноз. У тебя уже есть две контрольные отправки с площадки. Каков их результат?",
 	},
 }
 
-function Progress.new(story)
+function Progress.new(story, random, clock)
 	return setmetatable({
 		story = story,
+		random = random or math.random,
+		clock = clock or os.clock,
 		index = 1,
 		revision = 0,
 		mistakes = 0,
+		totalMistakes = 0,
 		samples = { before = {}, after = {} },
 		career = nil,
 	}, Progress)
@@ -58,7 +61,24 @@ function Progress:world(id)
 end
 
 function Progress:snapshot()
-	return { index = self.index, revision = self.revision, samples = self.samples, career = self.career }
+	return {
+		index = self.index,
+		revision = self.revision,
+		mistakes = self.mistakes,
+		stats = {
+			seconds = if self.startedAt then math.floor((self.finishedAt or self.clock()) - self.startedAt) else 0,
+			errors = self.totalMistakes,
+		},
+		samples = self.samples,
+		career = self.career,
+		stageLoad = self.stageLoad,
+	}
+end
+
+function Progress:wrongNode(station)
+	if self:step().survey and self:atStation(station) then
+		self.totalMistakes += 1
+	end
 end
 
 function Progress:atStation(station)
@@ -74,12 +94,24 @@ function Progress:measure(station)
 		return false
 	end
 	local sheet = self.samples[step.id]
+	if step.id == "after" and station == "stageMeter" then
+		self.stageLoad = self.story.rollStageLoad(self.forceStage67, self.random)
+	end
 	sheet[station] = true
 	if sheet.gateMeter and sheet.stageMeter then
 		self:advance()
 	else
 		self.revision += 1
 	end
+	return true
+end
+
+function Progress:reflect(reply)
+	if self:step().id ~= "career" or type(reply) ~= "string" or not self.story.careers[reply] then
+		return false
+	end
+	self.career = reply
+	self:advance()
 	return true
 end
 
@@ -106,15 +138,22 @@ function Progress:answer(picks)
 		end
 		chosen[value] = true
 	end
-	for required in answers[id] or {} do
-		if not chosen[required] then
-			self.mistakes += 1
-			local why = feedback[id]
-			return false, if type(why) == "table" then why[picks[1]] else why
+	local wrong = 0
+	for choice in chosen do
+		if not answers[id][choice] then
+			wrong += 1
 		end
 	end
-	if id == "career" then
-		self.career = picks[1]
+	if wrong > 0 then
+		self.mistakes += 1
+		self.totalMistakes += wrong
+		local why = feedback[id]
+		return false, if type(why) == "table" then why[picks[1]] else why
+	end
+	if id == "intro" then
+		self.startedAt = self.clock()
+	elseif id == "close" then
+		self.finishedAt = self.clock()
 	end
 	self:advance()
 	return true
@@ -123,10 +162,13 @@ end
 function Progress:help()
 	local step = self:step()
 	local card = self.story.cards[step.id]
-	if card and card.clue and self.mistakes >= 2 then
-		return true, card.clue
+	if card and card.clue and self.mistakes >= self.story.helpAfterMistakes then
+		return true, card.clue, answers[step.id]
 	end
-	return false, "Я ещё на линии. " .. step.hint
+	return false,
+		if card and card.clue
+			then "Попробуй сам. После двух ошибок в вопросе появится кнопка «Позвать Юру»."
+			else "Я пока на созвоне. Если потерялся, позвони Диле, она подскажет дорогу."
 end
 
 return Progress

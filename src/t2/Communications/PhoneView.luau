@@ -1,4 +1,5 @@
 local TweenService = game:GetService("TweenService")
+local TextService = game:GetService("TextService")
 
 local Comms = require(script.Parent)
 local Ink = require(script.Parent.Ink)
@@ -53,9 +54,11 @@ function PhoneView.mount(parent, contact)
 	local home = Ink.frame(screen, "Home", nil)
 	home.Position = UDim2.fromOffset(9, 63)
 	home.Size = UDim2.new(1, -18, 1, -71)
+	local function phoneContact(state)
+		return if state.dialogue and not state.dialogue.inPerson then state.dialogue else state.contact or contact
+	end
 	local function callContact()
-		local state = Comms.getState()
-		Comms.startDialogue(state.dialogue or state.contact or contact)
+		Comms.startDialogue(phoneContact(Comms.getState()))
 	end
 	local call = Ink.button(home, "Call", "", 16, Ink.dark, Ink.paper, callContact)
 	call.Size = UDim2.new(1, 0, 0, 76)
@@ -83,12 +86,16 @@ function PhoneView.mount(parent, contact)
 	count.Size = UDim2.fromOffset(100, 30)
 	count.TextXAlignment = Enum.TextXAlignment.Right
 	local list = scrollArea(sheet, "Inbox")
+	list.AutomaticCanvasSize = Enum.AutomaticSize.None
 	list.Position = UDim2.fromOffset(5, 37)
 	list.Size = UDim2.new(1, -10, 1, -42)
 	local stack = Instance.new("UIListLayout")
 	stack.SortOrder = Enum.SortOrder.LayoutOrder
 	stack.Padding = UDim.new(0, 3)
 	stack.Parent = list
+	stack:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		list.CanvasSize = UDim2.fromOffset(0, math.ceil(stack.AbsoluteContentSize.Y) + 4)
+	end)
 
 	local detail = Ink.frame(screen, "Message", Ink.paper)
 	detail.Position = UDim2.fromOffset(9, 63)
@@ -98,6 +105,7 @@ function PhoneView.mount(parent, contact)
 	Ink.place(back, 8, 8, 133, 44)
 	Ink.round(back, 6)
 	local letter = scrollArea(detail, "Letter")
+	letter.AutomaticCanvasSize = Enum.AutomaticSize.None
 	letter.Position = UDim2.fromOffset(11, 60)
 	letter.Size = UDim2.new(1, -22, 1, -70)
 	local letterLayout = Instance.new("UIListLayout")
@@ -106,12 +114,49 @@ function PhoneView.mount(parent, contact)
 	letterLayout.Parent = letter
 	local subject = Ink.label(letter, "Subject", "", Ink.display, 20, Ink.dark)
 	local body = Ink.label(letter, "Body", "", Ink.body, 18, Ink.dark)
+	local readingSignal = Ink.frame(letter, "Reception", nil)
+	readingSignal.LayoutOrder = 4
+	readingSignal.Size = UDim2.new(1, -8, 0, 27)
+	local signalLabel = Ink.label(readingSignal, "Label", "Сигнал", Ink.bold, 17, Ink.dark)
+	Ink.place(signalLabel, 0, 0, 75, 26)
 	for i, item in { subject, body } do
 		item.LayoutOrder = i
-		item.Size = UDim2.new(1, -7, 0, 0)
-		item.AutomaticSize = Enum.AutomaticSize.Y
+		item.Size = UDim2.new(1, -10, 0, item.TextSize + 4)
 		item.TextYAlignment = Enum.TextYAlignment.Top
 	end
+	body.LayoutOrder = 3
+	local statsRow
+	local shownMessage, measuredWidth, revision = nil, 0, 0
+	local function fitLetter()
+		revision += 1
+		local version = revision
+		measuredWidth = math.floor(letter.AbsoluteSize.X)
+		if not shownMessage or measuredWidth < 24 then
+			return
+		end
+		local width = measuredWidth - 12
+		task.defer(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Width = width
+			for _, item in { subject, body } do
+				params.Text, params.Font, params.Size = item.Text, item.FontFace, item.TextSize
+				local bounds = TextService:GetTextBoundsAsync(params)
+				if version ~= revision then
+					break
+				end
+				item.Size = UDim2.new(1, -10, 0, math.ceil(bounds.Y) + 4)
+			end
+			params:Destroy()
+		end)
+	end
+	letter:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if math.floor(letter.AbsoluteSize.X) ~= measuredWidth then
+			fitLetter()
+		end
+	end)
+	letterLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		letter.CanvasSize = UDim2.fromOffset(0, math.ceil(letterLayout.AbsoluteContentSize.Y) + 8)
+	end)
 
 	local rows = {}
 	local function syncRows(state)
@@ -129,7 +174,7 @@ function PhoneView.mount(parent, contact)
 				local name = Ink.label(hit, "Title", entry.title, Ink.bold, 16, Ink.dark)
 				name.Position = UDim2.fromOffset(17, 2)
 				name.Size = UDim2.new(1, -21, 0, 24)
-				local preview = Ink.label(hit, "Preview", entry.body:gsub("\n", " "), Ink.body, 15, Ink.muted)
+				local preview = Ink.label(hit, "Preview", entry.preview, Ink.body, 15, Ink.muted)
 				preview.Position = UDim2.fromOffset(17, 26)
 				preview.Size = UDim2.new(1, -21, 0, 24)
 				for _, item in { name, preview } do
@@ -163,6 +208,9 @@ function PhoneView.mount(parent, contact)
 	local shownContact
 	local function render(state)
 		local show = state.screen == "phone" or state.screen == "message"
+		if state.screen ~= "message" then
+			shownMessage = nil
+		end
 		if visible ~= show then
 			visible = show
 			if motion then
@@ -188,9 +236,11 @@ function PhoneView.mount(parent, contact)
 		detail.Visible = not home.Visible
 		if home.Visible then
 			title.Text = "Телефон"
-			local person = state.dialogue or state.contact or contact
+			local person = phoneContact(state)
 			contactName.Text = person.speaker
-			action.Text = if state.dialogue then "Продолжить разговор" else "Позвонить"
+			action.Text = if person == state.dialogue
+				then "Продолжить разговор"
+				else "Позвонить"
 			if person ~= shownContact then
 				shownContact = person
 				avatar.Visible = person.portraits ~= nil
@@ -201,11 +251,31 @@ function PhoneView.mount(parent, contact)
 			syncRows(state)
 		else
 			title.Text = "Сообщение"
-			if subject.Text ~= state.message.title or body.Text ~= state.message.body then
+			if shownMessage ~= state.message then
+				shownMessage = state.message
 				letter.CanvasPosition = Vector2.zero
+				subject.Text = shownMessage.title
+				body.Text = shownMessage.body
+				if statsRow then
+					statsRow:Destroy()
+					statsRow = nil
+				end
+				if shownMessage.stats then
+					statsRow = Ink.shiftStats(letter, shownMessage.stats)
+					statsRow.LayoutOrder = 2
+				end
+				fitLetter()
 			end
-			subject.Text = state.message.title
-			body.Text = state.message.body
+			local strength = state.message.signal
+			readingSignal.Visible = strength ~= nil
+			if strength and readingSignal:GetAttribute("Strength") ~= strength then
+				local old = readingSignal:FindFirstChild("SignalBars")
+				if old then
+					old:Destroy()
+				end
+				Ink.signalBars(readingSignal, strength, Ink.rose, Ink.blush).Position = UDim2.fromOffset(79, 1)
+				readingSignal:SetAttribute("Strength", strength)
+			end
 		end
 	end
 

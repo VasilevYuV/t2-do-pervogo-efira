@@ -11,6 +11,7 @@ local Ink = require(modules:WaitForChild("Ink"))
 local DialogueView = require(modules:WaitForChild("DialogueView"))
 local PhoneView = require(modules:WaitForChild("PhoneView"))
 local HeldPhone = require(modules:WaitForChild("HeldPhone"))
+local Alerts = require(modules:WaitForChild("Alerts"))
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Communicator"
@@ -29,7 +30,16 @@ backdropGui.DisplayOrder = gui.DisplayOrder - 1
 backdropGui.ResetOnSpawn = false
 backdropGui.ScreenInsets = Enum.ScreenInsets.None
 backdropGui.Parent = gui.Parent
-local shade = Ink.button(backdropGui, "Backdrop", "", 14, Ink.dark, Ink.paper, Comms.stow)
+local shade = Ink.button(backdropGui, "Backdrop", "", 14, Ink.dark, Ink.paper, function()
+	local state = Comms.getState()
+	if state.screen == "activity" then
+		if not state.activity.locked then
+			Comms.dismissActivity()
+		end
+	else
+		Comms.stow()
+	end
+end)
 shade.Size = UDim2.fromScale(1, 1)
 shade.BackgroundTransparency = 0.62
 shade.Modal = true
@@ -64,6 +74,7 @@ Ink.round(badge, 12)
 Ink.stroke(badge, Ink.paper, 1.5)
 
 local toastEntry
+local heard = {}
 local toastRevision = 0
 local toast = Ink.frame(root, "Notification", Ink.dark)
 toast.AnchorPoint = Vector2.new(1, 0)
@@ -85,11 +96,12 @@ local toastKind = Ink.label(toast, "Kind", "", Ink.bold, 12, Ink.blush)
 local toastTitle = Ink.label(toast, "Title", "", Ink.display, 17, Ink.paper)
 local toastText = Ink.label(toast, "Preview", "", Ink.body, 15, Ink.paper)
 for i, item in { toastKind, toastTitle, toastText } do
-	item.TextWrapped = false
+	item.TextWrapped = i == 3
 	item.TextTruncate = Enum.TextTruncate.AtEnd
 	item.Position = UDim2.fromOffset(76, ({ 5, 22, 47 })[i])
-	item.Size = UDim2.new(1, -122, 0, ({ 17, 24, 21 })[i])
+	item.Size = UDim2.new(1, -119, 0, ({ 17, 24, 38 })[i])
 end
+toastText.TextYAlignment = Enum.TextYAlignment.Top
 local openToast = Ink.button(toast, "Open", "", 16, nil, Ink.paper, function()
 	if toastEntry then
 		Comms.openMessage(toastEntry.id)
@@ -117,7 +129,7 @@ local function layout()
 	launcher.Size = UDim2.fromOffset(if touch then 122 else 153, 50)
 	launcher.AnchorPoint = Vector2.new(1, if touch then 0 else 1)
 	launcher.Position = if touch then UDim2.new(1, -14, 0, 9) else UDim2.new(1, -17, 1, -17)
-	toast.Size = UDim2.fromOffset(math.min(315, size.X - 28), 77)
+	toast.Size = UDim2.fromOffset(math.min(330, size.X - 28), 91)
 	toast.Position = UDim2.new(1, -14, 0, if touch then 70 else 10)
 end
 
@@ -126,20 +138,27 @@ local function renderToast(entry)
 	if toastEntry == entry then
 		return
 	end
+	Alerts.stopRing()
 	toastEntry = entry
 	toastRevision += 1
 	if not entry then
 		return
 	end
 	local timer = toastRevision
+	if entry.dialogue then
+		Alerts.ring()
+	elseif not heard[entry.id] then
+		Alerts.message()
+	end
+	heard[entry.id] = true
 	toastKind.Text = if entry.dialogue then "Входящий вызов" else "Новое сообщение"
 	toastTitle.Text = entry.title
-	toastText.Text = entry.body:gsub("\n", " ")
+	toastText.Text = entry.preview
 	thumb.Visible = entry.dialogue ~= nil and entry.dialogue.portraits ~= nil
 	if thumb.Visible then
-		entry.dialogue.portraits.show(thumb, "calm", true)
+		entry.dialogue.portraits.show(thumb, entry.dialogue.nodes[entry.dialogue.first].portrait, true)
 	end
-	task.delay(6, function()
+	task.delay(if entry.dialogue then 14 else 6, function()
 		if toastRevision == timer then
 			Comms.dismissToast(entry)
 		end
@@ -164,7 +183,7 @@ local function render()
 	end
 	phone.render(state)
 	dialogue.render(state)
-	holdPhone(modal)
+	holdPhone(modal and not (state.screen == "dialogue" and state.dialogue.inPerson))
 	renderToast(state.toast)
 	if
 		(lastScreen ~= state.screen or lastNode ~= state.node)
@@ -176,7 +195,7 @@ local function render()
 			GuiService.SelectedObject = phone.back
 		elseif state.screen == "dialogue" then
 			GuiService.SelectedObject = dialogue.firstButton()
-		else
+		elseif state.screen ~= "activity" then
 			GuiService.SelectedObject = nil
 		end
 	end
@@ -189,24 +208,31 @@ local function input(_, phase, inputObject)
 	if UserInputService:GetFocusedTextBox() or GuiService.MenuIsOpen then
 		return pass
 	end
-	local screen = Comms.getState().screen
+	local state = Comms.getState()
+	local screen = state.screen
+	if screen == "activity" and state.activity and state.activity.locked then
+		return sink
+	end
 	local code = inputObject.KeyCode
 	local toggle = code == Enum.KeyCode.P or code == Enum.KeyCode.ButtonY
 	if not toggle and screen == "world" then
 		return pass
 	end
 	if phase == Enum.UserInputState.Begin then
-		if toggle then
+		local back = code == Enum.KeyCode.Backspace or code == Enum.KeyCode.ButtonB
+		if screen == "activity" and state.activity.onDismiss and (toggle or back) then
+			Comms.dismissActivity()
+		elseif toggle then
 			Comms.togglePhone()
-		elseif code == Enum.KeyCode.Backspace or code == Enum.KeyCode.ButtonB then
-			if screen == "phone" then
+		elseif back then
+			if screen == "phone" or (screen == "dialogue" and Comms.getState().dialogue.inPerson) then
 				Comms.stow()
 			else
 				Comms.showPhone()
 			end
 		elseif screen == "dialogue" then
-			if code == Enum.KeyCode.One or code == Enum.KeyCode.Two then
-				Comms.advance(if code == Enum.KeyCode.One then 1 else 2)
+			if code == Enum.KeyCode.One or code == Enum.KeyCode.Two or code == Enum.KeyCode.Three then
+				Comms.advance(code.Value - Enum.KeyCode.One.Value + 1)
 			elseif code == Enum.KeyCode.Space then
 				dialogue.proceed()
 			end
@@ -225,6 +251,7 @@ ContextActionService:BindActionAtPriority(
 	Enum.KeyCode.Backspace,
 	Enum.KeyCode.One,
 	Enum.KeyCode.Two,
+	Enum.KeyCode.Three,
 	Enum.KeyCode.Space
 )
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)

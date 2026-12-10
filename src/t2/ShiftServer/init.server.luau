@@ -9,6 +9,13 @@ local campus = workspace:WaitForChild("Campus")
 local route = campus.Route
 local floor = campus.OfficeLevel.Office.EngineeringFloor
 local grounds = campus.FestivalLevel.FestivalGrounds
+local routePositions = {}
+for _, point in route:GetChildren() do
+	if point:IsA("BasePart") then
+		routePositions[point.Name] = point.Position
+	end
+end
+routePositions.CameraAisle = grounds.MediaCamera.CameraBody.Position + Vector3.new(0, -4, 4)
 
 local function nearestMonitor()
 	local nearest, distance
@@ -51,9 +58,12 @@ local function testPhone()
 	return phone
 end
 
+local yura = assert(floor:FindFirstChild("Yura", true))
+local guide = yura:Clone()
 local stations = {
 	desk = nearestMonitor(),
 	kit = testPhone(),
+	yura = yura.Torso,
 	gateMeter = grounds.GateSurvey.Marker,
 	stageMeter = grounds.StageSurvey.Marker,
 	bench = grounds.FieldLab.Worktop,
@@ -75,7 +85,6 @@ do
 	part:SetAttribute("ShiftWaypoint", id)
 	Tags:AddTag(part, "ShiftWaypoint")
 end
-local guide = floor:FindFirstChild("Yura", true):Clone()
 guide.Name = "ShiftGuideRig"
 Tags:RemoveTag(guide, "OfficeWorker")
 guide.Head.Speak:Destroy()
@@ -105,12 +114,23 @@ local function agent(player)
 	return session
 end
 
-local function sync(player, session)
+local function sync(player, session, continuation, answeredToken)
 	local progress = session.progress
 	player:SetAttribute("ShiftStep", progress:step().id)
+	player:SetAttribute("ShiftBriefed", progress.index > story.index.call)
 	player:SetAttribute("ShiftHasKit", progress.index > story.index.kit)
-	remote:FireClient(player, "state", progress:snapshot())
+	player:SetAttribute("ShiftYuraInvited", progress.index > story.index.invite)
+	remote:FireClient(player, "state", progress:snapshot(), continuation, answeredToken)
 end
+
+require(script.StageLever)(grounds, function(player, handle)
+	local root = getRoot(player)
+	if root and (root.Position - handle.Position).Magnitude <= 8 then
+		agent(player).progress.forceStage67 = true
+		return true
+	end
+	return false
+end)
 
 local function reconcile(player, session)
 	local progress = session.progress
@@ -137,10 +157,15 @@ local function reconcile(player, session)
 	end
 end
 
-local function afterChange(player, session)
+local function afterChange(player, session, lastPanel)
 	session.panel = nil
 	reconcile(player, session)
-	sync(player, session)
+	local progress = session.progress
+	if lastPanel and lastPanel.station == "bench" and progress:atStation("bench") and nearby(player, "bench") then
+		session.serial += 1
+		session.panel = { token = session.serial, step = progress:step().id, station = "bench" }
+	end
+	sync(player, session, session.panel, lastPanel and lastPanel.token)
 end
 
 local function attach(player)
@@ -171,7 +196,7 @@ local function attach(player)
 			destination = route.FestivalArrival
 		elseif index >= story.index.ride then
 			destination = route.OfficeArrival
-		elseif index >= story.index.ticket then
+		elseif index >= story.index.meetYura then
 			destination = route.LiftUpper
 		end
 		local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -201,10 +226,7 @@ local function openPanel(player, session, station)
 		if not p:atStation(station) or not nearby(player, station) then
 			return
 		end
-	elseif (step.id ~= "intro" and step.id ~= "career") or station ~= nil then
-		return
-	end
-	if session.measuring then
+	elseif step.id ~= "intro" or station ~= nil then
 		return
 	end
 	if session.panel and session.panel.step == step.id and session.panel.station == station then
@@ -216,37 +238,11 @@ local function openPanel(player, session, station)
 	remote:FireClient(player, "panel", step.id, station, session.serial)
 end
 
-local function measure(player, session, panel)
-	session.measuring = true
-	remote:FireClient(player, "upload", panel.token)
-	task.delay(1.5, function()
-		if sessions[player] ~= session then
-			return
-		end
-		session.measuring = false
-		if session.panel ~= panel or session.progress:step().id ~= panel.step or not nearby(player, panel.station) then
-			if session.panel == panel then
-				session.panel = nil
-			end
-			remote:FireClient(
-				player,
-				"notice",
-				"Замер прерван",
-				"Вернись к метке и повтори отправку клипа."
-			)
-			return
-		end
-		if session.progress:measure(panel.station) then
-			afterChange(player, session)
-			remote:FireClient(player, "reading", panel.step, panel.station)
-		end
-	end)
-end
-
 remote.OnServerEvent:Connect(function(player, action, stepId, value, picks)
 	local session = agent(player)
 	local p = session.progress
 	if action == "sync" then
+		remote:FireClient(player, "route", routePositions)
 		sync(player, session)
 		return
 	end
@@ -256,14 +252,16 @@ remote.OnServerEvent:Connect(function(player, action, stepId, value, picks)
 	end
 	if action == "open" then
 		openPanel(player, session, value)
-	elseif action == "callFinished" and p:world("call") then
+	elseif action == "meet" and step.id == "ticket" and nearby(player, "yura") then
+		remote:FireClient(player, "meet")
+	elseif (action == "callFinished" and p:world("call")) or (action == "reflect" and p:reflect(value)) then
 		afterChange(player, session)
 	elseif action == "help" then
 		if os.clock() - session.lastHelp < 1 then
 			return
 		end
 		session.lastHelp = os.clock()
-		local canWalk, line = p:help()
+		local canWalk, line, choices = p:help()
 		local station = step.stations and step.stations[1]
 		if canWalk and not nearby(player, station) then
 			remote:FireClient(
@@ -273,11 +271,11 @@ remote.OnServerEvent:Connect(function(player, action, stepId, value, picks)
 				"Подойди к рабочему месту и позови меня ещё раз. Разберём показания вместе."
 			)
 		else
-			remote:FireClient(player, "help", canWalk, line, station)
+			remote:FireClient(player, "help", canWalk, line, station, choices)
 		end
-	elseif action == "submit" then
+	elseif action == "submit" or action == "wrongNode" then
 		local panel = session.panel
-		if not panel or panel.token ~= value or panel.step ~= step.id or session.measuring then
+		if not panel or panel.token ~= value or panel.step ~= step.id then
 			return
 		end
 		if panel.station and not nearby(player, panel.station) then
@@ -291,17 +289,25 @@ remote.OnServerEvent:Connect(function(player, action, stepId, value, picks)
 			return
 		end
 		if step.survey then
-			measure(player, session, panel)
+			if action == "wrongNode" then
+				p:wrongNode(panel.station)
+			elseif p:measure(panel.station) then
+				afterChange(player, session)
+				remote:FireClient(player, "reading", panel.step, panel.station, p.stageLoad)
+			end
+			return
+		end
+		if action ~= "submit" then
 			return
 		end
 		local ok, why = p:answer(picks)
 		if ok then
-			afterChange(player, session)
+			afterChange(player, session, panel)
 		elseif why then
 			-- A second click for the same submitted form must not count as another attempt.
 			session.serial += 1
 			panel.token = session.serial
-			remote:FireClient(player, "retry", step.id, panel.token, why)
+			remote:FireClient(player, "retry", step.id, panel.token, why, p.mistakes)
 		end
 	end
 end)

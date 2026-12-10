@@ -97,6 +97,55 @@ function Ink.portrait(parent, name)
 	return image
 end
 
+function Ink.signalBars(parent, strength, active, empty)
+	local group = Ink.frame(parent, "SignalBars", nil)
+	group.Size = UDim2.fromOffset(42, 22)
+	for i = 1, 5 do
+		local height = 3 + i * 3
+		local bar = Ink.frame(group, "Bar" .. i, if i <= strength then active else empty)
+		Ink.place(bar, (i - 1) * 8, 21 - height, 6, height)
+		Ink.round(bar, 2)
+	end
+	return group
+end
+
+function Ink.shiftStats(parent, stats)
+	local row = Ink.frame(parent, "ShiftStats", nil)
+	row.Size = UDim2.new(1, -9, 0, 34)
+	local seconds = stats.seconds
+	local timeText = if seconds >= 3600
+		then string.format("%d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60)
+		else string.format("%02d:%02d", seconds // 60, seconds % 60)
+	local function metric(name, value, x)
+		local cell = Ink.frame(row, name, nil)
+		cell.Position = UDim2.fromScale(x, 0)
+		cell.Size = UDim2.fromScale(0.5, 1)
+		local number = Ink.label(cell, "Value", value, Ink.bold, 19, Ink.dark)
+		number.Position = UDim2.fromOffset(31, 0)
+		number.Size = UDim2.new(1, -31, 1, 0)
+		number.TextWrapped = false
+		return cell
+	end
+	local function stroke(cell, name, x, y, length, angle)
+		local line = Ink.frame(cell, name, Ink.rose)
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		line.Position = UDim2.fromOffset(x, y)
+		line.Size = UDim2.fromOffset(length, 3)
+		line.Rotation = angle
+		Ink.round(line, 2)
+	end
+	local timeCell = metric("ElapsedTime", timeText, 0)
+	stroke(timeCell, "Rim", 14, 7, 18, 0)
+	stroke(timeCell, "Base", 14, 27, 18, 0)
+	stroke(timeCell, "LeftGlass", 14, 17, 24, 53)
+	stroke(timeCell, "RightGlass", 14, 17, 24, -53)
+	stroke(timeCell, "Sand", 14, 24, 8, 0)
+	local errorCell = metric("Errors", tostring(stats.errors), 0.5)
+	stroke(errorCell, "Slash", 14, 17, 20, -45)
+	stroke(errorCell, "Backslash", 14, 17, 20, 45)
+	return row
+end
+
 -- Offset rows of print dots, like the ink texture of a comic panel.
 function Ink.halftone(parent, name, columns, rows)
 	local patch = Ink.frame(parent, name, nil)

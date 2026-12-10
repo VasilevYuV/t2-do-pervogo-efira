@@ -3,51 +3,29 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Communications": {
-        "$path": "src/t2/Communications"
-      },
-      "FirstShift": {
-        "$path": "src/t2/FirstShift"
-      },
-      "ShiftEvent": {
-        "$className": "RemoteEvent"
-      },
-      "ShuttleRide": {
-        "$className": "RemoteEvent"
-      },
-      "OfficeLift": {
-        "$className": "RemoteEvent"
-      },
-      "OfficeAccess": {
-        "$className": "RemoteEvent"
-      }
+      "Communications": { "$path": "src/t2/Communications" },
+      "FirstShift": { "$path": "src/t2/FirstShift" },
+      "ShiftEvent": { "$className": "RemoteEvent" },
+      "ShuttleRide": { "$className": "RemoteEvent" },
+      "OfficeLift": { "$className": "RemoteEvent" },
+      "OfficeAccess": { "$className": "RemoteEvent" }
     },
     "ServerScriptService": {
-      "FirstShift": {
-        "$path": "src/t2/ShiftServer"
-      }
+      "FirstShift": { "$path": "src/t2/ShiftServer" }
     },
     "StarterGui": {
-      "$properties": {
-        "ScreenOrientation": "Sensor"
-      }
+      "$properties": { "ScreenOrientation": "Sensor" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Communicator": {
-          "$path": "src/t2/Communicator.client.luau"
-        },
-        "ShiftJournal": {
-          "$path": "src/t2/ShiftJournal.client.luau"
-        },
-        "ShuttleRide": {
-          "$path": "src/t2/ShuttleRide.client.luau"
-        },
-        "OfficeFloorPicker": {
-          "$path": "src/t2/OfficeLift.client.luau"
-        },
-        "OfficeStaff": {
-          "$path": "src/t2/OfficeStaff.client.luau"
+        "Communicator": { "$path": "src/t2/Communicator.client.luau" },
+        "ShiftJournal": { "$path": "src/t2/ShiftJournal.client.luau" },
+        "ShuttleRide": { "$path": "src/t2/ShuttleRide.client.luau" },
+        "OfficeFloorPicker": { "$path": "src/t2/OfficeLift.client.luau" },
+        "OfficeStaff": { "$path": "src/t2/OfficeStaff.client.luau" },
+        "FestivalShow": {
+          "$path": "src/t2/FestivalShow.client.luau",
+          "FlagPrint": { "$path": "assets/t2/FlagPrint.rbxm" }
         }
       }
     },
@@ -66,47 +44,16 @@
         "$properties": {
           "CameraType": "Custom",
           "FieldOfView": 67,
-          "CFrame": [
-            -47,
-            12,
-            124,
-            0.9006583,
-            -0.0477706,
-            -0.4318943,
-            0,
-            0.9939387,
-            -0.1099367,
-            0.4345281,
-            0.0990154,
-            0.8951991
-          ],
-          "Focus": [
-            8,
-            26,
-            10,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1
-          ]
+          "CFrame": [-47, 12, 124, 0.9006583, -0.0477706, -0.4318943, 0, 0.9939387, -0.1099367, 0.4345281, 0.0990154, 0.8951991],
+          "Focus": [8, 26, 10, 1, 0, 0, 0, 1, 0, 0, 0, 1]
         }
       },
       "Campus": {
         "$path": "assets/t2/CampusManual.rbxm",
-        "CampusTransit": {
-          "$path": "src/t2/CampusTransit.server.luau"
-        },
-        "OfficeLift": {
-          "$path": "src/t2/OfficeLift.server.luau"
-        },
-        "OfficeAccess": {
-          "$path": "src/t2/OfficeAccess.server.luau"
-        }
+        "CampusTransit": { "$path": "src/t2/CampusTransit.server.luau" },
+        "CampusLife": { "$path": "src/t2/CampusLife.server.luau" },
+        "OfficeLift": { "$path": "src/t2/OfficeLift.server.luau" },
+        "OfficeAccess": { "$path": "src/t2/OfficeAccess.server.luau" }
       }
     },
     "Lighting": {
@@ -114,21 +61,9 @@
         "ClockTime": 13.6,
         "Brightness": 2.2,
         "GlobalShadows": true,
-        "Ambient": [
-          0.46,
-          0.44,
-          0.49
-        ],
-        "OutdoorAmbient": [
-          0.61,
-          0.63,
-          0.66
-        ],
-        "FogColor": [
-          0.78,
-          0.83,
-          0.87
-        ],
+        "Ambient": [0.46, 0.44, 0.49],
+        "OutdoorAmbient": [0.61, 0.63, 0.66],
+        "FogColor": [0.78, 0.83, 0.87],
         "FogStart": 165,
         "FogEnd": 480,
         "EnvironmentDiffuseScale": 0.4,

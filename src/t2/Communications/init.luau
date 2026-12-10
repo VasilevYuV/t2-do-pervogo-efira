@@ -1,10 +1,12 @@
 -- One communications session per client. Game logic can send messages or open a conversation.
 local changed = Instance.new("BindableEvent")
 local finished = Instance.new("BindableEvent")
+local replied = Instance.new("BindableEvent")
 
 local Comms = {
 	Changed = changed.Event,
 	DialogueFinished = finished.Event,
+	DialogueReplied = replied.Event,
 }
 
 local state = {
@@ -48,11 +50,16 @@ function Comms.notify(message, quiet)
 		return
 	end
 	local entry = table.clone(message)
+	entry.preview = message.preview or message.body:match("[^\n]+") or message.body
 	entry.read = false
 	byId[entry.id] = entry
 	table.insert(state.inbox, 1, entry)
 	if not quiet then
-		table.insert(pending, entry)
+		if entry.dialogue then
+			table.insert(pending, 1, entry)
+		else
+			table.insert(pending, entry)
+		end
 	end
 	state.unread += 1
 	refresh()
@@ -61,6 +68,15 @@ end
 function Comms.dismissToast(entry)
 	if entry and state.toast == entry then
 		table.remove(pending, 1)
+		refresh()
+	end
+end
+
+function Comms.retireToast(id)
+	local entry = byId[id]
+	local index = entry and table.find(pending, entry)
+	if index then
+		table.remove(pending, index)
 		refresh()
 	end
 end
@@ -76,16 +92,28 @@ function Comms.setContact(contact)
 	refresh()
 end
 
-function Comms.showActivity()
+function Comms.showActivity(page)
 	state.screen = "activity"
+	state.activity = page
 	state.message = nil
 	refresh()
 end
 
 function Comms.stow()
 	state.screen = "world"
+	state.activity = nil
 	state.message = nil
 	refresh()
+end
+
+function Comms.dismissActivity()
+	if state.screen == "activity" then
+		local page = state.activity
+		Comms.stow()
+		if page and page.onDismiss then
+			page.onDismiss()
+		end
+	end
 end
 
 function Comms.togglePhone()
@@ -126,21 +154,38 @@ function Comms.openMessage(id)
 	end
 end
 
-function Comms.advance(choiceIndex)
+-- Free text appears only in the player's own conversation and report.
+function Comms.replyText(text)
+	local line = text:gsub("%s+", " "):match("^%s*(.-)%s*$")
+	local limit = utf8.offset(line, 161)
+	return if limit then line:sub(1, limit - 1) else line
+end
+
+function Comms.advance(choiceIndex, text)
 	if state.screen ~= "dialogue" then
 		return
 	end
 	local dialogue = state.dialogue
 	local node = dialogue.nodes[state.node]
 	local nextId = node.next
-	if node.choices then
+	local reply, own
+	if node.input and choiceIndex == nil then
+		own = Comms.replyText(text or "")
+		if own == "" then
+			return
+		end
+		reply = node.input
+	elseif node.choices then
 		local choice = node.choices[choiceIndex]
 		if not choice then
 			return
 		end
-		nextId = choice.next
+		nextId, reply = choice.next, choice.reply
 	elseif choiceIndex ~= nil then
 		return
+	end
+	if reply then
+		replied:Fire(dialogue.id, reply, own)
 	end
 	if nextId then
 		assert(dialogue.nodes[nextId], "Unknown dialogue node: " .. nextId)
@@ -148,10 +193,16 @@ function Comms.advance(choiceIndex)
 		state.node = nextId
 		refresh()
 	else
-		bookmarks[dialogue.id] = nil
+		local lastNode = state.node
+		bookmarks[dialogue.id] = dialogue.replayFrom
 		state.dialogue = nil
 		state.node = nil
-		Comms.stow()
+		if dialogue.onFinish then
+			dialogue.onFinish(lastNode)
+		end
+		if state.screen == "dialogue" and state.dialogue == nil then
+			Comms.stow()
+		end
 		finished:Fire(dialogue.id)
 	end
 end

@@ -1,9 +1,70 @@
 local GuiService = game:GetService("GuiService")
 local Input = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local TextService = game:GetService("TextService")
 local Ink = require(game:GetService("ReplicatedStorage").Communications.Ink)
 local Story = require(script.Parent)
+local MessageRoute = require(script.Parent.MessageRoute)
+local Choice = require(script.Parent.AnswerChoice)
+local ReadingResults = require(script.Parent.ReadingResults)
+local AnswerFeedback = require(script.Parent.AnswerFeedback)
 
 local View = {}
+
+function View.stageResult(journal, tile, value, finished)
+	local overlay = Instance.new("ScreenGui")
+	overlay.Name = "StageResultEffect"
+	overlay.ScreenInsets = Enum.ScreenInsets.None
+	overlay.ClipToDeviceSafeArea = false
+	overlay.DisplayOrder = journal.DisplayOrder + 10
+	overlay.ResetOnSpawn = false
+	overlay.Parent = journal.Parent
+	local onClose = tile.Destroying:Connect(function()
+		overlay:Destroy()
+	end)
+	local colors = { Ink.rose, Ink.paper, Ink.black }
+	local reduced = GuiService.ReducedMotionEnabled
+	local count = if reduced then 1 else 50
+	local shortSide = math.min(overlay.AbsoluteSize.X, overlay.AbsoluteSize.Y)
+	for i = 1, count do
+		local color = colors[(i - 1) % #colors + 1]
+		local size = math.clamp(math.round(shortSide * (0.15 + (i % 3) * 0.014)), 48, 168)
+		local number = Ink.label(overlay, "Number" .. i, tostring(value), Ink.display, size, color)
+		number.AnchorPoint = Vector2.new(0.5, 0.5)
+		number.Size = UDim2.fromOffset(size * 2, size * 1.5)
+		number.TextWrapped = false
+		number.TextXAlignment = Enum.TextXAlignment.Center
+		number.TextStrokeColor3 = if color == Ink.black then Ink.paper else Ink.black
+		number.TextStrokeTransparency = 0.08
+		number.Rotation = -17
+		if reduced then
+			number.Position = UDim2.fromScale(0.5, 0.29)
+			TweenService
+				:Create(number, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0.4), {
+					TextTransparency = 1,
+					TextStrokeTransparency = 1,
+				})
+				:Play()
+		else
+			-- All five staggered rows move together; the complete sheet enters and leaves the screen.
+			local columns = if overlay.AbsoluteSize.X >= overlay.AbsoluteSize.Y then 10 else 5
+			local rows = count / columns
+			local row, col = math.floor((i - 1) / columns), (i - 1) % columns
+			local x = (col + 0.25 + 0.5 * (row % 2)) / columns
+			local y = (row + 0.5) / rows
+			number.Position = UDim2.fromScale(x - 1.42, y + 1.23)
+			local finish = UDim2.fromScale(x + 1.42, y - 1.23)
+			TweenService:Create(number, TweenInfo.new(2.35, Enum.EasingStyle.Linear), { Position = finish }):Play()
+		end
+	end
+	task.delay(if reduced then 1 else 2.45, function()
+		onClose:Disconnect()
+		overlay:Destroy()
+		if finished then
+			finished()
+		end
+	end)
+end
 
 local function stack(frame, gap)
 	local layout = Instance.new("UIListLayout")
@@ -32,7 +93,7 @@ function View.mount(parent, callbacks)
 	heading.Size = UDim2.new(1, 0, 0, 39)
 	Ink.round(heading, 6)
 	Ink.diagonal(heading, 0.84)
-	local title = Ink.label(heading, "Chapter", "", Ink.display, 16, Ink.paper)
+	local title = Ink.label(heading, "Chapter", "", Ink.bold, 18, Ink.paper)
 	title.Position = UDim2.fromOffset(10, 0)
 	title.Size = UDim2.new(1, -48, 1, 0)
 	local fold = Ink.label(heading, "Fold", "", Ink.bold, 19, Ink.paper)
@@ -45,6 +106,14 @@ function View.mount(parent, callbacks)
 	stack(rows, 1)
 	local resume = Ink.button(note, "Open", "", 14, Ink.dark, Ink.paper, callbacks.resume)
 	Ink.round(resume, 5)
+	local lightsOn = true
+	local lightsButton = Ink.button(note, "Trail", "Скрыть огоньки", 14, Ink.blush, Ink.dark)
+	Ink.round(lightsButton, 5)
+	lightsButton.Activated:Connect(function()
+		lightsOn = not lightsOn
+		lightsButton.Text = if lightsOn then "Скрыть огоньки" else "Показать огоньки"
+		callbacks.trail(lightsOn)
+	end)
 	local sheet = Ink.frame(root, "Casebook", Ink.paper)
 	sheet.AnchorPoint = Vector2.new(0.5, 0.5)
 	sheet.Position = UDim2.fromScale(0.5, 0.5)
@@ -88,6 +157,39 @@ function View.mount(parent, callbacks)
 	Ink.round(help, 7)
 
 	local state, data, selected
+	local buttons = {}
+	local feedback = AnswerFeedback.mount(sheet)
+	local textCells = {}
+	local reflowRevision, measuredWidth = 0, 0
+	local function reflow()
+		reflowRevision += 1
+		local revision, cells = reflowRevision, textCells
+		local width = math.floor(scroll.AbsoluteSize.X)
+		measuredWidth = width
+		if width < 50 or #cells == 0 then
+			return
+		end
+		task.defer(function()
+			local params = Instance.new("GetTextBoundsParams")
+			for _, cell in cells do
+				local label = cell.label
+				params.Text, params.Font, params.Size = label.Text, label.FontFace, label.TextSize
+				params.Width = width - 11 - cell.paddingX
+				local bounds = TextService:GetTextBoundsAsync(params)
+				if reflowRevision ~= revision or not label.Parent then
+					break
+				end
+				local container = cell.container or label
+				container.Size = UDim2.new(1, -9, 0, math.max(cell.minimum, math.ceil(bounds.Y) + cell.paddingY + 2))
+			end
+			params:Destroy()
+		end)
+	end
+	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if math.floor(scroll.AbsoluteSize.X) ~= measuredWidth then
+			reflow()
+		end
+	end)
 	local expanded
 	local worldVisible = true
 	local function sizePage()
@@ -104,17 +206,23 @@ function View.mount(parent, callbacks)
 		local step = Story.steps[state.index]
 		local compact = root.AbsoluteSize.X < 620 or root.AbsoluteSize.Y < 445
 		local full = if expanded == nil then not compact else expanded
-		local width = if compact then math.min(218, math.floor(root.AbsoluteSize.X * 0.58)) else 263
-		local rowHeight = if compact then 31 else 26
+		local width = if compact then math.min(290, math.floor(root.AbsoluteSize.X * 0.60)) else 342
 		clear(rows)
 		title.Text = step.chapter .. "/6  " .. Story.chapters[step.chapter]
 		fold.Text = if full then "−" else "+"
-		local lines = 0
+		local lines, listHeight = 0, 0
 		local function row(text, checked, active)
 			if not full and not active then
 				return
 			end
 			lines += 1
+			local fontSize = if compact then 15 else 17
+			local rowHeight = math.max(
+				25,
+				math.ceil(TextService:GetTextSize(text, fontSize, Enum.Font.Roboto, Vector2.new(width - 49, 1000)).Y)
+					+ 6
+			)
+			listHeight += rowHeight + 1
 			local line = Ink.frame(rows, "Row" .. lines, nil)
 			line.LayoutOrder = lines
 			line.Size = UDim2.new(1, 0, 0, rowHeight)
@@ -132,7 +240,7 @@ function View.mount(parent, callbacks)
 				"Text",
 				text,
 				if active then Ink.bold else Ink.body,
-				if compact then 13 else 14,
+				fontSize,
 				if checked then Ink.muted else Ink.dark
 			)
 			label.Position = UDim2.fromOffset(22, 0)
@@ -145,7 +253,16 @@ function View.mount(parent, callbacks)
 			if item.survey then
 				for _, key in item.stations do
 					local checked = state.samples[item.id][key] == true
-					row(Story.stations[key].name, checked, state.index == i and not checked)
+					local place = if key == "gateMeter" then "у входной арки" else "у сцены"
+					row(
+						(
+							if item.id == "after"
+								then "Повторить отправку "
+								else "Отправить видео "
+						) .. place,
+						checked,
+						state.index == i and not checked
+					)
 				end
 			else
 				row(
@@ -158,21 +275,32 @@ function View.mount(parent, callbacks)
 		if state.completedChapter or step.id == "done" and not full then
 			row(if state.completedChapter then "Задание выполнено" else step.label, true, true)
 		end
-		local height = 48 + lines * (rowHeight + 1)
+		local height = 48 + listHeight
 		resume.Text = if step.id == "intro"
 			then "Начать смену"
-			elseif step.id == "call" then "Ответить Диле"
-			elseif step.id == "career" or step.id == "done" then "Карточка смены"
+			elseif step.id == "call" or step.id == "career" then "Ответить Диле"
+			elseif step.id == "done" then "Карточка смены"
 			else "Куда идти?"
 		resume.Position = UDim2.fromOffset(7, height)
-		resume.Size = UDim2.new(1, -14, 0, 34)
-		note.Size = UDim2.fromOffset(width, height + 40)
+		if width >= 274 then
+			local first = math.floor((width - 20) / 2)
+			resume.Size = UDim2.fromOffset(first, 36)
+			Ink.place(lightsButton, 13 + first, height, width - first - 20, 36)
+			note.Size = UDim2.fromOffset(width, height + 43)
+		else
+			resume.Size = UDim2.new(1, -14, 0, 36)
+			Ink.place(lightsButton, 7, height + 40, width - 14, 36)
+			note.Size = UDim2.fromOffset(width, height + 83)
+		end
 		note.Visible = worldVisible
 	end
 
 	local function show(page)
+		feedback.reset()
 		data = page
-		selected = {}
+		selected, buttons = {}, {}
+		textCells = {}
+		reflowRevision += 1
 		clear(scroll)
 		sheet.Visible = page ~= nil
 		if not page then
@@ -184,59 +312,57 @@ function View.mount(parent, callbacks)
 		local function paragraph(name, text, font, size, color)
 			order += 1
 			local label = Ink.label(scroll, name, text, font, size, color)
-			label.Size = UDim2.new(1, -9, 0, 0)
-			label.AutomaticSize = Enum.AutomaticSize.Y
+			label.Size = UDim2.new(1, -9, 0, size + 3)
+			table.insert(textCells, { label = label, paddingX = 0, paddingY = 0, minimum = size })
 			label.TextYAlignment = Enum.TextYAlignment.Top
 			label.LayoutOrder = order
 			return label
 		end
-		paragraph("Title", page.title, Ink.display, 23, Ink.dark)
-		if page.body then
-			paragraph("Body", page.body, Ink.body, 16, Ink.dark)
-		end
-		for i, reading in page.readings or {} do
+		paragraph("Title", page.title, Ink.bold, 24, Ink.dark)
+		if page.stats then
 			order += 1
-			local row = Ink.frame(scroll, "Reading" .. i, Ink.dark)
-			row.Size = UDim2.new(1, -9, 0, 44)
-			row.LayoutOrder = order
-			Ink.round(row, 5)
-			local label = Ink.label(row, "Location", reading.name, Ink.bold, 14, Ink.blush)
-			label.Position = UDim2.fromOffset(10, 2)
-			label.Size = UDim2.new(1, -20, 0, 19)
-			local metrics = Ink.label(
-				row,
-				"Metrics",
-				string.format(
-					"Сигнал %d/5     Занято %d%%     %d Мбит/с",
-					reading.value.signal,
-					reading.value.load,
-					reading.value.speed
-				),
-				Ink.body,
-				14,
-				Ink.paper
+			Ink.shiftStats(scroll, page.stats).LayoutOrder = order
+		end
+		if page.body then
+			paragraph("Body", page.body, Ink.body, 18, Ink.dark)
+		end
+		local firstNode
+		if page.lesson then
+			order += 1
+			page.lesson.guide.mount(scroll, order, page.lesson.index)
+		end
+		if page.delivery then
+			order += 1
+			firstNode = MessageRoute.mount(
+				scroll,
+				order,
+				page.delivery.load,
+				page.delivery.finished,
+				nil,
+				page.delivery.wrongNode
 			)
-			metrics.Position = UDim2.fromOffset(10, 20)
-			metrics.Size = UDim2.new(1, -20, 0, 22)
+		end
+		for _, reading in page.readings or {} do
+			order += 1
+			ReadingResults.mount(scroll, reading, order, page.animateReadings, page.onSpecial)
 		end
 		if page.feedback then
 			paragraph("Feedback", page.feedback, Ink.bold, 16, Ink.muted)
 		end
-		local buttons = {}
 		local function highlight()
 			for key, button in buttons do
 				local on = table.find(selected, key) ~= nil
-				button.BackgroundColor3 = if on then Ink.dark else Ink.blush
-				button.TextColor3 = if on then Ink.paper else Ink.dark
+				local advised = page.suggested and page.suggested[key]
+				Choice.tint(button, on, advised)
 			end
-			local ready = not page.choices or #selected == (page.count or 1)
+			local ready = not page.locked and (not page.choices or #selected == (page.count or 1))
 			primary.Interactable = ready
 			primary.BackgroundColor3 = if ready then Ink.rose else Ink.muted
 		end
 		for _, option in page.choices or {} do
 			local key = option[1]
 			order += 1
-			local button = Ink.button(scroll, "Choice_" .. key, option[2], 15, Ink.blush, Ink.dark, function()
+			local button = Choice.new(scroll, key, option[2], function()
 				local index = table.find(selected, key)
 				if index then
 					table.remove(selected, index)
@@ -249,20 +375,27 @@ function View.mount(parent, callbacks)
 			end)
 			button.LayoutOrder = order
 			button.Size = UDim2.new(1, -9, 0, 42)
-			button.AutomaticSize = Enum.AutomaticSize.Y
-			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
-			pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
-			pad.Parent = button
-			Ink.round(button, 6)
+			table.insert(textCells, {
+				label = button.Answer,
+				container = button,
+				paddingX = Choice.padding,
+				paddingY = 11,
+				minimum = 44,
+			})
 			buttons[key] = button
 		end
-		help.Visible = page.help == true
+		help.Interactable = true
+		help.Visible = page.help == true or page.secondary ~= nil
+		help.Text = page.secondary or "Позвать Юру"
+		primary.Visible = page.delivery == nil
+		primary.Position = UDim2.new(1, -12, 1, -9)
 		primary.Size = UDim2.new(1, if help.Visible then -140 else -24, 0, 43)
 		primary.Text = page.action or "Закрыть"
+		close.Interactable = not page.locked
 		highlight()
+		reflow()
 		if Input.PreferredInput == Enum.PreferredInput.Gamepad then
-			GuiService.SelectedObject = if page.choices then buttons[page.choices[1][1]] else primary
+			GuiService.SelectedObject = firstNode or (if page.choices then buttons[page.choices[1][1]] else primary)
 		end
 	end
 
@@ -286,6 +419,24 @@ function View.mount(parent, callbacks)
 			tracker()
 		end,
 		page = show,
+		scrollPosition = function()
+			return scroll.CanvasPosition
+		end,
+		shake = function(position)
+			scroll.CanvasPosition = position
+			feedback.shake()
+		end,
+		correct = function()
+			primary.Text = "Принято"
+			feedback.check()
+		end,
+		unlock = function(page)
+			if data == page then
+				page.locked = false
+				close.Interactable, primary.Interactable = true, true
+				primary.BackgroundColor3 = Ink.rose
+			end
+		end,
 		selections = function()
 			return table.clone(selected or {})
 		end,
@@ -293,6 +444,13 @@ function View.mount(parent, callbacks)
 			if data then
 				primary.Interactable = false
 				primary.Text = text
+				if data.choices then
+					data.locked = true
+					close.Interactable, help.Interactable = false, false
+					for _, button in buttons do
+						button.Interactable = false
+					end
+				end
 			end
 		end,
 	}

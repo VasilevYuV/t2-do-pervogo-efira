@@ -60,13 +60,60 @@ function DialogueView.mount(parent)
 			Comms.advance()
 		end
 	end
+	local reply = Instance.new("TextBox")
+	reply.Name = "OwnReply"
+	reply.ClearTextOnFocus = false
+	reply.MultiLine = false
+	reply.TextTruncate = Enum.TextTruncate.AtEnd
+	reply.TextXAlignment = Enum.TextXAlignment.Left
+	reply.FontFace = Ink.body
+	reply.TextSize = 17
+	reply.TextColor3, reply.BackgroundColor3 = Ink.dark, Ink.paper
+	reply.PlaceholderText = "Твой ответ"
+	reply.PlaceholderColor3 = Ink.muted
+	reply.Text = ""
+	reply.Visible = false
+	reply.Parent = cover
+	Ink.round(reply, 5)
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	padding.Parent = reply
+	local function sendReply()
+		if reply.Visible and Comms.replyText(reply.Text) ~= "" then
+			Comms.advance(nil, reply.Text)
+			reply.Text = ""
+		end
+	end
 	local buttons = {}
-	local nextButton = Ink.button(cover, "Next", "Дальше", 18, Ink.dark, Ink.paper, proceed)
+	local nextButton = Ink.button(cover, "Next", "Дальше", 18, Ink.dark, Ink.paper, function()
+		if reply.Visible then
+			sendReply()
+		else
+			proceed()
+		end
+	end)
+	local function enableSend()
+		nextButton.Interactable = not reply.Visible or Comms.replyText(reply.Text) ~= ""
+		nextButton.BackgroundColor3 = if nextButton.Interactable then Ink.dark else Ink.muted
+	end
+	reply:GetPropertyChangedSignal("Text"):Connect(function()
+		local limit = utf8.offset(reply.Text, 161)
+		if limit then
+			reply.Text = reply.Text:sub(1, limit - 1)
+		end
+		enableSend()
+	end)
+	reply.FocusLost:Connect(function(enterPressed)
+		if enterPressed then
+			sendReply()
+		end
+	end)
 	Ink.stroke(nextButton, Ink.paper, 2)
 	Ink.round(nextButton, 5)
 	local lastDialogue, lastNode
 	local narrow, width, height = false, 792, 254
 	local currentChoices = 0
+	local viewport
 
 	local function positionActions()
 		local x = if narrow then 14 else 213
@@ -76,8 +123,12 @@ function DialogueView.mount(parent)
 		local total = if narrow then math.max(currentChoices, 1) * (rowHeight + gap) - gap else rowHeight
 		local y = height - total - 15
 		local bubbleY = if narrow then 137 else 70
-		Ink.place(bubble, x, bubbleY, available, y - bubbleY - 13)
-		Ink.place(balloonShadow, x + 3, bubbleY + 4, available, y - bubbleY - 13)
+		local bubbleHeight = y - bubbleY - 13 - (if reply.Visible then 52 else 0)
+		Ink.place(bubble, x, bubbleY, available, bubbleHeight)
+		Ink.place(balloonShadow, x + 3, bubbleY + 4, available, bubbleHeight)
+		if reply.Visible then
+			Ink.place(reply, x, y - 51, available, 42)
+		end
 		Ink.place(tail, if narrow then 66 else x - 5, if narrow then bubbleY - 6 else bubbleY + 24, 16, 16)
 		Ink.place(nextButton, x + available - 149, y, 149, rowHeight)
 		local w = if narrow
@@ -88,13 +139,20 @@ function DialogueView.mount(parent)
 			local by = if narrow then y + (i - 1) * (rowHeight + gap) else y
 			Ink.place(buttons[i], bx, by, w, rowHeight)
 		end
+		if reply.Visible then
+			local half = math.floor((available - gap) / 2)
+			Ink.place(buttons[1], x, y, half, rowHeight)
+			Ink.place(nextButton, x + half + gap, y, available - half - gap, rowHeight)
+		end
 	end
 
 	local function layout(size)
+		viewport = size
 		narrow = size.X < 540 and size.Y > size.X
-		width = if narrow then 346 else 792
-		height = if narrow then 373 else 254
-		scale.Scale = math.min(1.1, (size.X - 32) / width, (size.Y - 22) / height)
+		width = if narrow then math.clamp(size.X - 32, 310, 390) else math.clamp(size.X - 32, 590, 792)
+		height = (if narrow then 373 + math.max(0, currentChoices - 2) * 55 else 254)
+			+ (if reply.Visible then 52 else 0)
+		scale.Scale = math.min(1, (size.X - 32) / width, (size.Y - 22) / height)
 		panel.Size = UDim2.fromOffset(width, height)
 		panel.Position = UDim2.new(0.5, 0, 1, if size.Y < 430 then -10 else -22)
 		if narrow then
@@ -129,6 +187,7 @@ function DialogueView.mount(parent)
 		local node = dialogue.nodes[state.node]
 		speaker.Text = dialogue.speaker
 		role.Text = dialogue.role or ""
+		back.Visible = not dialogue.inPerson
 		picture.Visible = dialogue.portraits ~= nil or node.image ~= nil
 		if dialogue.portraits then
 			dialogue.portraits.show(picture, node.portrait, false)
@@ -163,9 +222,16 @@ function DialogueView.mount(parent)
 		for i, button in buttons do
 			button.Visible = i <= currentChoices
 		end
-		nextButton.Visible = currentChoices == 0
-		nextButton.Text = if node.next then "Дальше" else "Завершить"
-		positionActions()
+		reply.Visible = node.input ~= nil
+		nextButton.Visible = reply.Visible or currentChoices == 0
+		nextButton.Text = if reply.Visible
+			then "Отправить"
+			elseif node.next then "Дальше"
+			else "Завершить"
+		enableSend()
+		if viewport then
+			layout(viewport)
+		end
 	end
 
 	return {
@@ -173,7 +239,7 @@ function DialogueView.mount(parent)
 		render = render,
 		proceed = proceed,
 		firstButton = function()
-			return if currentChoices > 0 then buttons[1] else nextButton
+			return if reply.Visible then reply elseif currentChoices > 0 then buttons[1] else nextButton
 		end,
 	}
 end
